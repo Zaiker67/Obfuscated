@@ -1907,6 +1907,44 @@ tabs.boss.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Kill Boss", function(state)
 	end, tabs.boss.runtime.generation)
 end)
 
+
+tabs.boss:AddLabel("")
+
+tabs.boss:AddSwitch("Fast Punch", function(state)
+	_G.autoPunchActive = state
+	if state then
+		task.spawn(function()
+			while _G.autoPunchActive do
+				local character = LocalPlayer.Character
+				local backpack = LocalPlayer:FindFirstChild("Backpack")
+				local punch = (character and character:FindFirstChild("Punch")) or (backpack and backpack:FindFirstChild("Punch"))
+
+				if punch and character then
+					if punch.Parent ~= character then
+						punch.Parent = character
+					end
+
+					local attackTime = punch:FindFirstChild("attackTime")
+					if attackTime and attackTime.Value ~= 0 then
+						attackTime.Value = 0
+					end
+
+					punch:Activate()
+				end
+
+				task.wait(0.05)
+			end
+		end)
+	else
+		local character = LocalPlayer.Character
+		local backpack = LocalPlayer:FindFirstChild("Backpack")
+		local punch = character and character:FindFirstChild("Punch")
+		if punch and backpack then
+			punch.Parent = backpack
+		end
+	end
+end)
+
 tabs.boss:AddLabel("~~~~~~~~~~")
 
 tabs.boss:AddLabel("Winter Boss Farming:")
@@ -2420,10 +2458,6 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 			task.wait(tabs.boss.Winter.Data.Target and 0.05 or 0.2)
 		end
 	end)
-end)
-
-tabs.boss:AddButton("Auto Sell Useless Winter Boss Rewards", function()
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/Script-ZenthonLee/AutoSellMSL/refs/heads/main/SellUnwantedPets.lua"))()
 end)
 
 tabs.boss:AddLabel("~~~~~~~~~~")
