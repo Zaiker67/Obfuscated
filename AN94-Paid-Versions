@@ -1,5 +1,3 @@
--- Paid Version
-
 local Players = game:GetService("Players")
 local LocalPlayer = Players.LocalPlayer
 local whitelistURL = "https://raw.githubusercontent.com/Zaiker67/WhitelistPaid/refs/heads/main/WhitelistedPlayers-Paid.lua"
@@ -1940,8 +1938,6 @@ tabs.boss.Winter = {
 		PunchBehindDistance = 45,
 		StompHealthThreshold = 0.35,
 		DodgeStomps = false,
-		PendingChestBossId = nil,
-		PendingChestDeadline = 0,
 		Bosses = {
 			CookieCrusher = "Cookie Crusher",
 			FrostfangYeti = "Frostfang Yeti",
@@ -1958,7 +1954,7 @@ tabs.boss.Winter = {
 		},
 		AllChestKeywords = {
 			"cookie crate", "frostfang chest", "peppermint chest",
-			"krampus strongbox", "north star vault", "crate", "strongbox", "vault", "chest"
+			"krampus strongbox", "north star vault"
 		},
 		BossOrder = {
 			"CookieCrusher",
@@ -1971,9 +1967,9 @@ tabs.boss.Winter = {
 		BossByNormalizedKey = {},
 		SelectedBosses = {},
 		Target = nil,
+		TargetBossId = nil,
 		CachedPrompts = {},
-		LastPromptScan = 0,
-		PromptCooldowns = {}
+		LastPromptScan = 0
 	}
 }
 
@@ -2147,10 +2143,10 @@ tabs.boss.Winter.findActiveBoss = function(selectedOnly)
 	return bestModel, bestHealth, bestMaxHealth, bestHitbox
 end
 
--- I-cache ang lahat ng ProximityPrompts ng mga chests/crates/vaults (kasama yung disabled pa)
+-- I-scan at i-cache ang 5 boss reward chests/crates/vaults
 tabs.boss.Winter.refreshChestPrompts = function(force)
 	local now = tick()
-	if not force and #tabs.boss.Winter.Data.CachedPrompts > 0 and (now - tabs.boss.Winter.Data.LastPromptScan) < 15 then
+	if not force and #tabs.boss.Winter.Data.CachedPrompts > 0 and (now - tabs.boss.Winter.Data.LastPromptScan) < 20 then
 		return tabs.boss.Winter.Data.CachedPrompts
 	end
 
@@ -2190,16 +2186,7 @@ tabs.boss.Winter.refreshChestPrompts = function(force)
 	return list
 end
 
-local function isChestReadyToOpen(entry)
-	local prompt = entry.prompt
-	if not prompt or not prompt.Parent then return false end
-
-	-- Kung naka-Enabled na ang prompt, ready na siya buksan
-	if prompt.Enabled then
-		return true
-	end
-
-	-- Fallback: i-check ang BillboardGui text kung may "READY TO OPEN" o "YOUR KILLS: >0"
+local function isChestReady(entry)
 	local searchRoot = entry.model or (entry.part and entry.part.Parent)
 	if searchRoot then
 		for _, gui in ipairs(searchRoot:GetDescendants()) do
@@ -2209,84 +2196,87 @@ local function isChestReadyToOpen(entry)
 					return true
 				end
 				local kills = string.match(txt, "your%s*kills%s*:%s*(%d+)")
-				if kills and tonumber(kills) > 0 then
-					return true
+				if kills then
+					return tonumber(kills) > 0
 				end
 			end
 		end
 	end
-
-	return false
+	return entry.prompt and entry.prompt.Enabled == true
 end
 
-tabs.boss.Winter.findAndCollectChest = function(specificBossId)
-	if not tabs.boss.Winter.Data.AutoCollectChest then return false end
+-- Agad-agad na pupunta at bubuksan ang chest ng kakapatay na boss
+tabs.boss.Winter.collectBossChestImmediately = function(bossId)
+	if not tabs.boss.Winter.Data.AutoCollectChest or not bossId then return end
 
 	local character = lp.player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
-	if not root then return false end
+	if not root then return end
 
 	local prompts = tabs.boss.Winter.refreshChestPrompts(false)
-	local targetKeywords = (specificBossId and tabs.boss.Winter.Data.BossChestKeywords[specificBossId])
-		or tabs.boss.Winter.Data.AllChestKeywords
+	if #prompts == 0 then
+		prompts = tabs.boss.Winter.refreshChestPrompts(true)
+	end
 
-	local now = tick()
-	local bestEntry = nil
+	local targetKeywords = tabs.boss.Winter.Data.BossChestKeywords[bossId]
+	if not targetKeywords then return end
 
+	local targetEntry = nil
 	for _, entry in ipairs(prompts) do
-		if entry.part and entry.part.Parent and entry.prompt and entry.prompt.Parent then
-			local lastAttempt = tabs.boss.Winter.Data.PromptCooldowns[entry.prompt] or 0
-			if (now - lastAttempt) > 1.5 then
-				local matched = false
-				for _, kw in ipairs(targetKeywords) do
-					if string.find(entry.combined, kw, 1, true) then
-						matched = true
-						break
-					end
-				end
-
-				if matched and isChestReadyToOpen(entry) then
-					bestEntry = entry
+		if entry.prompt and entry.prompt.Parent and entry.part and entry.part.Parent then
+			for _, kw in ipairs(targetKeywords) do
+				if string.find(entry.combined, kw, 1, true) then
+					targetEntry = entry
 					break
 				end
 			end
+			if targetEntry then break end
 		end
 	end
 
-	if bestEntry then
-		local prompt = bestEntry.prompt
-		local part = bestEntry.part
-		tabs.boss.Winter.Data.PromptCooldowns[prompt] = now
+	if not targetEntry then return end
 
-		local chestLabel = prompt.ObjectText ~= "" and prompt.ObjectText
-			or (bestEntry.model and bestEntry.model.Name)
-			or "Boss Chest"
-		tabs.boss.Winter.StatusLabel.Text = "Status: Collecting " .. chestLabel
+	local prompt = targetEntry.prompt
+	local part = targetEntry.part
+	local chestLabel = prompt.ObjectText ~= "" and prompt.ObjectText
+		or (targetEntry.model and targetEntry.model.Name)
+		or "Boss Chest"
 
-		-- Mag-teleport sa harap ng chest (sa loob ng activation range)
-		local targetCFrame = part.CFrame * CFrame.new(0, 2, -5)
-		root.CFrame = targetCFrame
+	tabs.boss.Winter.StatusLabel.Text = "Status: Collecting " .. chestLabel
+
+	-- Teleport agad sa harap ng chest
+	local standCFrame = part.CFrame * CFrame.new(0, 2, -5)
+	root.CFrame = standCFrame
+	root.AssemblyLinearVelocity = Vector3.zero
+
+	-- Maghintay nang hanggang 1.5s para mag-update ang server kill count, tapos buksan agad
+	local deadline = tick() + 1.5
+	while tick() < deadline and tabs.boss.Winter.Data.Running do
+		if isChestReady(targetEntry) then
+			break
+		end
+		task.wait(0.05)
+	end
+
+	-- Buksan ang chest/crate
+	for _ = 1, 3 do
+		if not prompt or not prompt.Parent or not tabs.boss.Winter.Data.Running then break end
+		root.CFrame = standCFrame
 		root.AssemblyLinearVelocity = Vector3.zero
-		task.wait(0.25)
 
-		-- Siguraduhing enabled at i-trigger nang 2 beses para hindi mag-miss
-		for _ = 1, 2 do
-			if not prompt or not prompt.Parent then break end
-			root.CFrame = targetCFrame
-			if fireproximityprompt then
-				fireproximityprompt(prompt)
-			else
-				prompt:InputHoldBegin()
-				task.wait((prompt.HoldDuration or 0) + 0.1)
-				prompt:InputHoldEnd()
-			end
-			task.wait(0.2)
+		if fireproximityprompt then
+			fireproximityprompt(prompt)
+		else
+			prompt:InputHoldBegin()
+			task.wait((prompt.HoldDuration or 0) + 0.08)
+			prompt:InputHoldEnd()
 		end
 
-		return true
+		task.wait(0.15)
+		if not isChestReady(targetEntry) then
+			break
+		end
 	end
-
-	return false
 end
 
 -- Anti-lag UI Status Updater
@@ -2324,7 +2314,7 @@ if tabs.boss.Winter.CollectChestSwitch and tabs.boss.Winter.CollectChestSwitch.S
 	tabs.boss.Winter.CollectChestSwitch:Set(true)
 end
 
--- Main Combined Switch (Kill Bosses + Collect Chest)
+-- Main Combined Switch: Kill Boss -> Collect Chest Immediately -> Kill Next Boss
 tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", function(state)
 	if state and tabs.boss.Data and tabs.boss.Data.Running and tabs.boss.AutoFarmSwitch then
 		tabs.boss.AutoFarmSwitch:Set(false)
@@ -2336,8 +2326,7 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 	if not state then
 		tabs.boss.Winter.Data.Preparation = nil
 		tabs.boss.Winter.Data.Target = nil
-		tabs.boss.Winter.Data.PendingChestBossId = nil
-		tabs.boss.Winter.Data.PendingChestDeadline = 0
+		tabs.boss.Winter.Data.TargetBossId = nil
 		tabs.boss.Winter.Data.Phase = "Waiting"
 		tabs.boss.Winter.StatusLabel.Text = "Status: Disabled"
 		if tabs.boss.resumeTraining then tabs.boss.resumeTraining() end
@@ -2352,7 +2341,7 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 		local wasFighting = false
 		while tabs.boss.Winter.Data.Running and tabs.boss.Winter.Data.Generation == currentGen do
 			local ok, err = pcall(function()
-				-- 1. Detect kung kakamatay lang ng kasalukuyang target boss
+				-- 1. Check kung namatay na ang kasalukuyang target boss -> COLLECT CHEST IMMEDIATELY
 				local currentTarget = tabs.boss.Winter.Data.Target
 				if currentTarget then
 					local isDead = (not currentTarget.Parent)
@@ -2360,42 +2349,17 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 						or (tabs.boss.Winter.getBossHealth(nil, currentTarget) <= 0)
 
 					if isDead then
-						local deadBossId = tabs.boss.Winter.resolveBossId(currentTarget)
+						local killedBossId = tabs.boss.Winter.Data.TargetBossId or tabs.boss.Winter.resolveBossId(currentTarget)
 						tabs.boss.Winter.Data.Target = nil
-						if tabs.boss.Winter.Data.AutoCollectChest and deadBossId then
-							tabs.boss.Winter.Data.PendingChestBossId = deadBossId
-							-- Magbigay ng hanggang 4 na segundo para lumabas at makolekta ang chest bago lumipat ng boss
-							tabs.boss.Winter.Data.PendingChestDeadline = tick() + 4.0
+						tabs.boss.Winter.Data.TargetBossId = nil
+
+						if tabs.boss.Winter.Data.AutoCollectChest and killedBossId then
+							tabs.boss.Winter.collectBossChestImmediately(killedBossId)
 						end
 					end
 				end
 
-				-- 2. PRIORITY: Bago maghanap ng bagong boss, kunin muna ang chest ng kakapatay na boss!
-				if tabs.boss.Winter.Data.AutoCollectChest then
-					local pendingId = tabs.boss.Winter.Data.PendingChestBossId
-					if pendingId then
-						if tick() <= tabs.boss.Winter.Data.PendingChestDeadline then
-							tabs.boss.Winter.StatusLabel.Text = "Status: Checking " .. (tabs.boss.Winter.Data.Bosses[pendingId] or "Boss") .. " Chest..."
-							if tabs.boss.Winter.findAndCollectChest(pendingId) then
-								tabs.boss.Winter.Data.PendingChestBossId = nil
-								tabs.boss.Winter.Data.PendingChestDeadline = 0
-								return
-							end
-							-- Hintayin sandali ang server update ng chest prompt bago lumipat sa ibang boss
-							return
-						else
-							tabs.boss.Winter.Data.PendingChestBossId = nil
-							tabs.boss.Winter.Data.PendingChestDeadline = 0
-						end
-					end
-
-					-- Kunin din kung may iba pang chest sa mapa na naka-READY TO OPEN na
-					if tabs.boss.Winter.findAndCollectChest(nil) then
-						return
-					end
-				end
-
-				-- 3. Kapag nakuha na ang chest, saka pa lang maghahanap at papatay ng susunod na boss
+				-- 2. Pagkatapos makuha ang chest, diretso agad sa next boss
 				local model, health, maxHealth, hitbox = tabs.boss.Winter.findActiveBoss(true)
 				if model then
 					if wasFighting and tabs.boss.needsRetraining and tabs.boss.needsRetraining(tabs.boss.Winter) then
@@ -2418,6 +2382,7 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 
 					if tabs.boss.Winter.Data.Target ~= model then
 						tabs.boss.Winter.Data.Target = model
+						tabs.boss.Winter.Data.TargetBossId = tabs.boss.Winter.resolveBossId(model)
 						tabs.boss.Winter.Data.AttackSequence = nil
 						tabs.boss.Winter.Data.EvadeUntil = 0
 						tabs.boss.Winter.Data.DodgeStomps = false
@@ -2433,6 +2398,7 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 					end
 				else
 					tabs.boss.Winter.Data.Target = nil
+					tabs.boss.Winter.Data.TargetBossId = nil
 					tabs.boss.Winter.Data.Phase = "Waiting"
 
 					if tabs.boss.Winter.Data.Preparation then
@@ -2451,12 +2417,12 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 				tabs.boss.Winter.StatusLabel.Text = "Status: Error (check F9 console)"
 			end
 
-			task.wait(tabs.boss.Winter.Data.Target and 0.05 or 0.25)
+			task.wait(tabs.boss.Winter.Data.Target and 0.05 or 0.2)
 		end
 	end)
 end)
 
-tabs.boss:AddButton("Auto Sell Useless Alien Boss Rewards", function()
+tabs.boss:AddButton("Auto Sell Useless Winter Boss Rewards", function()
     loadstring(game:HttpGet("https://raw.githubusercontent.com/Script-ZenthonLee/AutoSellMSL/refs/heads/main/SellUnwantedPets.lua"))()
 end)
 
