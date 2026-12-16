@@ -2462,6 +2462,10 @@ tabs.boss.Winter.AutoFarmSwitch = tabs.boss:AddSwitch("Auto Farm Bosses", functi
 	end)
 end)
 
+tabs.boss:AddButton("Auto Sell Trash Pets UI", function()
+    loadstring(game:HttpGet("https://raw.githubusercontent.com/Script-ZenthonLee/AutoSellMSL/refs/heads/main/SellPets.lua"))()
+end)
+
 tabs.boss:AddLabel("~~~~~~~~~~")
 
 local devLabel = tabs.boss:AddLabel("Auto Kill Boss V2")
@@ -2474,6 +2478,7 @@ task.spawn(function()
         devLabel.TextColor3 = Color3.fromHSV(hue, 0.8, 1)
     end
 end)
+
 tabs.boss:AddButton("Auto Boss V2", function()
     loadstring(game:HttpGet("https://codeberg.org/galinganmoicrackscriptkoHAHA/BossTest/raw/branch/main/autobossv2.lua"))()
 end)
