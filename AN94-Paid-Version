@@ -334,8 +334,8 @@ local PETS = {
 		durability = 0,
 		rebirth = 0,
 	},
-	["UFO Bot"] = {
-		repSpeed = 10,
+	["Winter Seraph"] = {
+		repSpeed = 25,
 		strength = 0,
 		durability = 0,
 		rebirth = 0,
