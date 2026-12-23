@@ -3910,38 +3910,19 @@ tabs.info:AddLabel("Welcome to M1887 | Paid Version").TextSize = 20
 createSeparator()
 
 -- [[ DEV CREDITS WITH RAINBOW EFFECT ]]
-local devLabel = tabs.info:AddLabel("Developer: BossKenzou")
+local devLabel = tabs.info:AddLabel("M1887 Founder: BossKenzou")
 devLabel.TextSize = 22
-
--- Rainbow Script for Owner Label
-task.spawn(function()
-    while task.wait() do
-        local hue = tick() % 5 / 5 -- Bilis ng rainbow (5 seconds cycle)
-        devLabel.TextColor3 = Color3.fromHSV(hue, 0.8, 1)
-    end
-end)
-
--- [[ DEV CREDITS WITH RAINBOW EFFECT ]]
-local devLabel = tabs.info:AddLabel("Tester: XxSOE_GaGAxX")
-devLabel.TextSize = 20
-
--- Rainbow Script for Owner Label
-task.spawn(function()
-    while task.wait() do
-        local hue = tick() % 5 / 5 -- Bilis ng rainbow (5 seconds cycle)
-        devLabel.TextColor3 = Color3.fromHSV(hue, 0.8, 1)
-    end
-end)
-
-tabs.info:AddLabel("Special Thanks to our Tester ❤️").TextSize = 15
 createSeparator()
+
+-- Rainbow Script for Owner Label
+task.spawn(function()
+    while task.wait() do
+        local hue = tick() % 5 / 5 -- Bilis ng rainbow (5 seconds cycle)
+        devLabel.TextColor3 = Color3.fromHSV(hue, 0.8, 1)
+    end
+end)
 
 tabs.info:AddLabel("✨ Specialized Farming Script ✨").TextSize = 15
-createSeparator()
-
-tabs.info:AddLabel("TikTok: Kenzouu Warfreakkk!").TextSize = 15
-
-tabs.info:AddLabel("If you encountered any problem, PM/DM me on TikTok").TextSize = 14
 createSeparator()
 
 -- [[ TIKTOK SECTION ]]
@@ -3965,7 +3946,7 @@ end)
 
 -- [[ STATUS SECTION ]]
 tabs.info:AddLabel("💠 Script Status: [ ACTIVE ]")
-tabs.info:AddLabel("🚀 PAID VERSION: 1.5")
+tabs.info:AddLabel("🚀 PAID VERSION: 1.6")
 createSeparator()
 
 -- [[ FOOTER SECTION - THE "ON TOP" ANIMATION ]]
